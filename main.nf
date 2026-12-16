@@ -1,0 +1,135 @@
+#!/usr/bin/env nextflow
+
+nextflow.enable.types = true
+/*
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    barbarahelena/hgtflow
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    Horizontal gene transfer of osmoadaptation genes: gene trees against the GTDB
+    species tree, reconciliation, and independent evidence (mobile elements,
+    composition, synteny).
+
+    Github : https://github.com/barbarahelena/hgtflow
+----------------------------------------------------------------------------------------
+*/
+
+/*
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    IMPORT WORKFLOWS
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+*/
+
+include { HGTFLOW } from './workflows/hgtflow'
+
+/*
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    PARAMETERS
+    Typed: command-line values are converted to these types at launch, and a wrong type
+    or an undeclared (misspelled) parameter stops the run before it starts.
+    Infrastructure params read by config files (outdir, publish_dir_mode, config_profile_*)
+    are defined in nextflow.config. Keep defaults in sync with nextflow_schema.json.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+*/
+
+params {
+    // --- Input: what osmoflow annotate produced -----------------------------
+    coordinates: Path?            = null   // merged_gene_coordinates.tsv from osmoflow annotate
+    bins: Path?                   = null   // directory of bin FASTAs the coordinates refer to
+    mag_results: Path?            = null   // directory holding results_batch*/ (CheckM2 + GTDB-Tk), or use the two below
+    checkm2: String?              = null   // glob of checkm2_summary.tsv files, overrides --mag_results
+    gtdbtk: String?               = null   // glob of gtdbtk_summary.tsv files, overrides --mag_results
+
+    // --- Reference data -----------------------------------------------------
+    osmo_db: Path?                = null   // unpacked osmo_refdb release (v11+): hmms/, alignments/, refs/
+    gtdb: Path?                   = null   // GTDB reference directory from scripts/download_gtdb.sh
+
+    // --- Which gene families to test ----------------------------------------
+    // Comma-separated. The default is the pilot: four patchy candidates and two
+    // broad controls. Every name must match an HMM in <osmo_db>/hmms.
+    genes: String                 = 'kdpA,opuCB,opuAA,betL,trkA,gor'
+
+    // --- Genome quality filter (MIMAG-style; bin contamination fakes transfer) ---
+    min_completeness: Float       = 90.0f
+    max_contamination: Float      = 5.0f
+    // Analyses that need genomic context (mobile elements, synteny) are restricted
+    // further: the hit must sit far enough from a contig end to see its neighbourhood.
+    min_contig_margin: Integer     = 5000   // bp of contig required on each side of a hit
+
+    // --- Family construction ------------------------------------------------
+    gtdb_rank: String             = 'genus'  // species reps to search: 'genus' (one per genus), 'family', or 'species' (all)
+    derep_id: Float               = 0.95f     // MMseqs2 clustering identity for the family
+    derep_cov: Float              = 0.80f     // MMseqs2 coverage
+    max_family_size: Integer      = 1500     // stop a family from growing past a tractable tree
+    hmm_bitscore: String          = 'db'     // 'db' = per-gene cutoff from osmo_refdb, or a number applied to all genes
+
+    // --- Phylogenetics ------------------------------------------------------
+    iqtree_model: String?         = null     // fixed model; default lets ModelFinder choose
+    iqtree_bootstrap: Integer     = 1000     // UFBoot replicates
+    run_autest: Boolean           = true     // constrained vs unconstrained topology test
+    run_generax: Boolean          = true     // DTL reconciliation
+    generax_model: String         = 'UndatedDTL'
+    run_gainloss: Boolean         = true     // PastML gain/loss on presence-absence
+    run_consentrait: Boolean      = true     // phylogenetic signal of the trait
+
+    // --- Independent evidence ----------------------------------------------
+    run_mobile: Boolean           = false    // geNomad + ISEScan on hit-bearing contigs
+    genomad_db: Path?             = null     // required when --run_mobile
+    run_composition: Boolean      = true     // GC, GC3, tetranucleotide of gene vs host genome
+    synteny_window: Integer       = 5        // genes each side of a hit for the neighbourhood comparison
+
+    // --- Output -----------------------------------------------------------
+    // Email notification is deliberately absent: nothing in this pipeline sends one,
+    // and declaring the parameter would suggest otherwise.
+    outdir: String?               = null
+    publish_dir_mode: String      = 'copy'
+    monochrome_logs: Boolean      = false
+}
+
+/*
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    ENTRY
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+*/
+
+workflow {
+    main:
+
+    // Required inputs, checked before anything is scheduled
+    def missing = [
+        params.coordinates ? '' : '--coordinates',
+        params.bins        ? '' : '--bins',
+        params.osmo_db     ? '' : '--osmo_db',
+        params.gtdb        ? '' : '--gtdb',
+        params.outdir      ? '' : '--outdir',
+    ].findAll { option -> option != '' }
+    if (missing) {
+        error "Missing required parameter(s): ${missing.join(', ')}"
+    }
+    if (!params.checkm2 && !params.gtdbtk && !params.mag_results) {
+        error "Give --mag_results (a directory with results_batch*/), or both --checkm2 and --gtdbtk as globs"
+    }
+    if (params.run_mobile && !params.genomad_db) {
+        error "--run_mobile needs --genomad_db (geNomad database directory)"
+    }
+
+    // The params are already typed as Path, so they are passed straight through;
+    // each is checked here so a wrong path fails at launch rather than mid-run.
+    def required = [
+        '--coordinates': params.coordinates,
+        '--bins'       : params.bins,
+        '--osmo_db'    : params.osmo_db,
+        '--gtdb'       : params.gtdb,
+    ]
+    required.each { option, path ->
+        if (!path.exists()) {
+            error "${option} does not exist: ${path}"
+        }
+    }
+
+    HGTFLOW(
+        params.coordinates,
+        params.bins,
+        params.osmo_db,
+        params.gtdb,
+    )
+}
