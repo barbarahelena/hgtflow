@@ -58,6 +58,11 @@ nextflow run barbarahelena/hgtflow -stub -profile apptainer,test \
 `-stub` runs every process with a placeholder command, so it checks that the inputs
 resolve and the steps connect without doing any real work.
 
+A container engine is still needed, even for `-stub`: each process reports its tool's
+version, which means running the tool. On Snellius that rules out a stub run on a login
+node, where user namespaces are disabled (`/proc/sys/user/max_user_namespaces` is 0) and
+Apptainer cannot start. Submit it as a job, as with a real run.
+
 ## Parameters
 
 ### Input
