@@ -115,6 +115,8 @@ def main():
         metadata.append({
             "label": label, "original_name": name, "source": "helius",
             "gene": gene, "genome": bin_name,
+            "batch": info.get("batch", ""),
+            "participant_id": info.get("participant_id", ""),
             "reference_genome": info.get("closest_reference", ""),
             "domain": info.get("domain", ""), "phylum": info.get("phylum", ""),
             "class": info.get("class", ""), "order": info.get("order", ""),
@@ -164,7 +166,7 @@ def main():
             metadata.append({
                 "label": label, "original_name": name, "source": "reference",
                 "gene": gene, "genome": parts[1] if len(parts) > 1 else name,
-                "reference_genome": "", "domain": "", "phylum": "", "class": "",
+                "batch": "", "participant_id": "", "reference_genome": "", "domain": "", "phylum": "", "class": "",
                 "order": "", "family": "", "genus": "", "species": organism,
                 "completeness": "", "contamination": "", "length": len(seq),
             })
@@ -187,7 +189,8 @@ def main():
             outgroup_labels.append(label)
             metadata.append({
                 "label": label, "original_name": name, "source": "outgroup",
-                "gene": gene, "genome": "", "reference_genome": "",
+                "gene": gene, "genome": "", "batch": "", "participant_id": "",
+                "reference_genome": "",
                 "domain": "", "phylum": "", "class": "", "order": "", "family": "",
                 "genus": "", "species": "", "completeness": "", "contamination": "",
                 "length": len(seq),
@@ -205,7 +208,8 @@ def main():
         for label, seq in records:
             fh.write(">%s\n%s\n" % (label, seq))
 
-    fields = ["label", "original_name", "source", "gene", "genome", "reference_genome",
+    fields = ["label", "original_name", "source", "gene", "genome",
+              "batch", "participant_id", "reference_genome",
               "domain", "phylum", "class", "order", "family", "genus", "species",
               "completeness", "contamination", "length"]
     with open(args.out_metadata, "w", newline="") as fh:
@@ -227,6 +231,17 @@ def main():
     if n_helius_dropped:
         print("  %d HELIUS hits dropped: their bin did not pass the quality filter"
               % n_helius_dropped, file=sys.stderr)
+    # The cohort is paired and many participants carry the same species, so a family can
+    # hold many near-identical sequences that say nothing new about transfer. Reporting
+    # the spread here makes that visible before the tree is read.
+    if n_helius:
+        participants = set(m.get("participant_id", "") for m in metadata
+                           if m["source"] == "helius" and m.get("participant_id"))
+        species = set(m.get("species", "") for m in metadata
+                      if m["source"] == "helius" and m.get("species"))
+        if participants or species:
+            print("  HELIUS hits span %d participants and %d species"
+                  % (len(participants), len(species)), file=sys.stderr)
 
 
 if __name__ == "__main__":

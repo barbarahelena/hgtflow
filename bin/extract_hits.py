@@ -115,6 +115,8 @@ def main():
             wanted.setdefault(sample, []).append(
                 (gene, protein_id, contig, start_i, end_i, strand_i, parts[7]))
 
+    if args.out_dir and not os.path.isdir(args.out_dir):
+        os.makedirs(args.out_dir, exist_ok=True)
     faa_out = {g: open(os.path.join(args.out_dir, g + ".faa"), "w") for g in genes}
     fna_out = {g: open(os.path.join(args.out_dir, g + ".fna"), "w") for g in genes}
 

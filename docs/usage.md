@@ -74,10 +74,13 @@ Apptainer cannot start. Submit it as a job, as with a real run.
 | `--mag_results` | — | directory holding the nf-core/mag batches; CheckM2 and GTDB-Tk summaries are found under it |
 | `--checkm2` | — | glob of `checkm2_summary.tsv` files, instead of `--mag_results` |
 | `--gtdbtk` | — | glob of `gtdbtk_summary.tsv` files, instead of `--mag_results` |
+| `--bin_annotation` | — | a curated per-bin table whose `pass_qc` decides which bins are used |
 | `--osmo_db` | required | unpacked osmo_refdb release, v11 or later |
 | `--gtdb` | required | the directory `scripts/download_gtdb.sh` built |
 
-Either `--mag_results`, or both `--checkm2` and `--gtdbtk`.
+Either `--mag_results`, or both `--checkm2` and `--gtdbtk`. GTDB-Tk is needed in every
+case: it is the only source of the reference accession a bin is grafted onto, without
+which the bin cannot be placed on the species tree.
 
 ### Which genes
 
@@ -87,20 +90,58 @@ Either `--mag_results`, or both `--checkm2` and `--gtdbtk`.
 
 The default is a pilot: four patchy candidates and two broad controls. Controls matter —
 without a gene you expect to be vertical, there is nothing to judge a transfer count
-against. Across the HELIUS bins, `trkA` is in 8,749 bins and `mscL` in 9,239, so either
-makes a good broad control; `gor` is in only 234, which makes it a weaker one than its
-prevalence in osmo_refdb's reference panel suggests.
+against.
+
+Counting over the 5,496 bins that pass QC, the osmoflow annotate results give:
+
+| gene | bins | of 5,496 | role in the pilot |
+| --- | ---: | ---: | --- |
+| `mscL` | 4,422 | 80.5% | broad, expected vertical |
+| `trkA` | 3,908 | 71.1% | broad, expected vertical |
+| `mazG` | 3,882 | 70.6% | broad, expected vertical |
+| `kdpA` | 908 | 16.5% | broad but patchy — best transfer candidate |
+| `opuCB` | 426 | 7.8% | patchy |
+| `opuAA` | 169 | 3.1% | patchy |
+| `gor` | 125 | 2.3% | intended as a control, but too rare to be one |
+| `betL` | 65 | 1.2% | patchy, and small |
+
+`gor` is in the defaults for continuity with earlier triage, where it looked common. On
+these bins it is not: 125 genomes is too few, and too unevenly spread, to say what a
+vertical gene's transfer count looks like. `mscL` is the better second control. Note also
+that a triage table built from a different detector calibration will disagree with these
+counts for some genes — the counts above come from the annotate run these coordinates
+are from, so they are the ones that describe the data going in.
 
 ### Genome quality
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `--min_completeness` | `90.0` | CheckM2 completeness, per cent |
-| `--max_contamination` | `5.0` | CheckM2 contamination, per cent |
+| `--min_completeness` | `90.0` | completeness, per cent |
+| `--max_contamination` | `5.0` | contamination, per cent |
 | `--min_contig_margin` | `5000` | bp of contig needed each side of a hit for genomic-context analyses |
 
 Loosening these admits more genomes and more false transfers; contamination in a bin is
 indistinguishable from a gene in an unexpected lineage.
+
+#### `--bin_annotation`, and what it overrides
+
+Projects usually already have a per-bin table with their own definition of a usable bin.
+Pass it with `--bin_annotation` and its `pass_qc` column is used verbatim instead of the
+thresholds above, so the pipeline and the rest of the project cannot drift apart. The
+table is read as a TSV or as a semicolon-separated CSV with decimal commas, as R's
+`write.csv2` writes one. Columns used: `bin_id`, `completeness`, `contamination`,
+`genome_size`, `gc_content`, `n_contigs`, the seven ranks, `batch`, `participant_id`,
+`pass_qc`.
+
+The thresholds are still applied, and reported in `genomes.tsv` as `pass_thresholds`, so
+a disagreement is visible rather than silent. For the HELIUS table the two differ for 11
+of 15,965 bins, all exactly on a boundary (completeness 90.00 or contamination 5.00):
+`mimag_hq` is strict where the defaults here are inclusive.
+
+`participant_id` is carried into each family's metadata. It is worth watching: the cohort
+is paired and many participants carry the same species, so a clade of near-identical
+HELIUS sequences can be one organism sampled repeatedly rather than anything about
+transfer. `combine_family` prints how many participants and species each family spans.
 
 ### Family construction
 

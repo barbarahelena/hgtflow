@@ -38,6 +38,11 @@ params {
     mag_results: Path?            = null   // directory holding results_batch*/ (CheckM2 + GTDB-Tk), or use the two below
     checkm2: String?              = null   // glob of checkm2_summary.tsv files, overrides --mag_results
     gtdbtk: String?               = null   // glob of gtdbtk_summary.tsv files, overrides --mag_results
+    // A curated per-bin table (bin_id;completeness;contamination;...;pass_qc). Given one,
+    // its pass_qc decides which bins are used, instead of the thresholds below, and
+    // participant_id is carried through. GTDB-Tk is still read, for the reference
+    // accession each bin is grafted onto.
+    bin_annotation: Path?         = null   // e.g. data/bin_annotation_merged.csv
 
     // --- Reference data -----------------------------------------------------
     osmo_db: Path?                = null   // unpacked osmo_refdb release (v11+): hmms/, alignments/, refs/
@@ -107,6 +112,9 @@ workflow {
     }
     if (!params.checkm2 && !params.gtdbtk && !params.mag_results) {
         error "Give --mag_results (a directory with results_batch*/), or both --checkm2 and --gtdbtk as globs"
+    }
+    if (params.bin_annotation && !params.bin_annotation.exists()) {
+        error "--bin_annotation does not exist: ${params.bin_annotation}"
     }
     if (params.run_mobile && !params.genomad_db) {
         error "--run_mobile needs --genomad_db (geNomad database directory)"

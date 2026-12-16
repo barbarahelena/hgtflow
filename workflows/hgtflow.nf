@@ -36,7 +36,7 @@ include { SUMMARISE         } from '../modules/local/summarise'
 // Find the CheckM2 or GTDB-Tk summaries: from an explicit glob, or from the layout an
 // nf-core/mag run leaves behind. Both the summaries/<batch>/ layout used here and the
 // raw results_batch*/ one are tried.
-def resolveSummaries(explicit: String, magResults: String, leaf: String, option: String) -> List<Path> {
+def resolveSummaries(explicit: String, magResults: String, leaf: String, option: String, required: Boolean) -> List<Path> {
     if (explicit) {
         def given = files(explicit).toSorted { a, b -> a.name <=> b.name }
         if (!given) {
@@ -51,7 +51,7 @@ def resolveSummaries(explicit: String, magResults: String, leaf: String, option:
     if (!found) {
         found = files("${magResults}/**/${leaf}").toSorted { a, b -> a.name <=> b.name }
     }
-    if (!found) {
+    if (!found && required) {
         error "No ${leaf} found under ${magResults}; pass --checkm2 and --gtdbtk as globs instead"
     }
     return found
@@ -99,13 +99,20 @@ workflow HGTFLOW {
     def cutoff_manifest = file("${osmo_refdb}/hmms/cutoff_manifest.tsv", checkIfExists: true)
 
     //
-    // MODULE: one genome table from the CheckM2 and GTDB-Tk summaries. Everything
-    // downstream consults it to decide which bins may be used.
+    // MODULE: one genome table saying which bins may be used, and what they are.
+    // Everything downstream consults it.
+    //
+    // With --bin_annotation the curated table decides; CheckM2 is then only a fallback
+    // for bins it does not cover, so its summaries need not be present.
     //
     def mag_results = params.mag_results ? "${params.mag_results}" : ''
+    def bin_annotation = params.bin_annotation
+        ? [file(params.bin_annotation, checkIfExists: true)]
+        : []
     def ch_genomes = PREPARE_GENOMES(
-        resolveSummaries(params.checkm2 as String, mag_results, 'checkm2_summary.tsv', 'checkm2'),
-        resolveSummaries(params.gtdbtk as String, mag_results, 'gtdbtk_summary.tsv', 'gtdbtk'),
+        bin_annotation,
+        resolveSummaries(params.checkm2 as String, mag_results, 'checkm2_summary.tsv', 'checkm2', !bin_annotation),
+        resolveSummaries(params.gtdbtk as String, mag_results, 'gtdbtk_summary.tsv', 'gtdbtk', true),
         gtdb_taxonomy[0],
     )
     def ch_genome_table = ch_genomes.map { r -> r.table }

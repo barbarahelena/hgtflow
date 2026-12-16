@@ -78,10 +78,19 @@ AU test there.
 
 ## genomes/genomes.tsv
 
-One row per bin, joining CheckM2 to GTDB-Tk. `pass_qc` is the quality filter and `placed`
-records whether GTDB-Tk found a reference for the bin; a bin needs both to contribute.
-`closest_reference` is the GTDB genome the bin is attached to on the species tree, so
-several bins sharing a reference collapse onto one tip.
+One row per bin, joining the quality and taxonomy inputs. `pass_qc` says whether the
+analysis may use the bin and `placed` whether GTDB-Tk found a reference for it; a bin
+needs both to contribute. `closest_reference` is the GTDB genome the bin is attached to
+on the species tree, so several bins sharing a reference collapse onto one tip.
+
+`qc_source` records where `pass_qc` came from — `bin_annotation` for a curated table,
+`thresholds` for the completeness/contamination filter. `pass_thresholds` is always what
+the thresholds alone would say, so when a curated table is in charge the two columns can
+be compared; `genomes_qc_summary.tsv` counts the disagreements.
+
+`batch` and `participant_id` are provenance, carried through from the curated table. The
+same species in many participants becomes many near-identical sequences in one family,
+which is redundancy rather than evidence.
 
 ## hits/helius_hits.tsv
 
@@ -95,7 +104,9 @@ truncated or frameshifted call.
 
 Maps every tree label to its original name, its source (`helius`, `gtdb`, `reference`,
 `outgroup`), its genome and its lineage. Tree labels are made Newick-safe, so this table
-is how a tip in a tree viewer is traced back to a bin or a GTDB accession.
+is how a tip in a tree viewer is traced back to a bin or a GTDB accession. For `helius`
+rows it also carries `batch` and `participant_id`: before reading a tight HELIUS clade as
+a transfer, check whether it is one species sampled across many participants.
 
 ## families/\<gene\>/species_tree/
 

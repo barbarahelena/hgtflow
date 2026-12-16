@@ -8,8 +8,14 @@ evidence for transfer side by side.
 
 ### Added
 
-- `PREPARE_GENOMES` — joins the CheckM2 and GTDB-Tk summaries of every nf-core/mag batch
-  into one genome table, and applies the quality filter that decides which bins may be used.
+- `PREPARE_GENOMES` — builds one genome table saying which bins may be used and what they
+  are. Quality and taxonomy come either from `--bin_annotation`, a curated per-bin table
+  whose own `pass_qc` is then authoritative, or from the CheckM2 summaries filtered here;
+  GTDB-Tk is read in both cases for the reference accession each bin is grafted onto. With
+  a curated table the thresholds are still computed and reported as `pass_thresholds`, so a
+  disagreement is visible rather than silent. `batch` and `participant_id` are carried
+  through to each family's metadata, because the same species across many participants
+  produces near-identical sequences that are redundancy, not evidence.
 - `EXTRACT_HITS` / `MERGE_HITS` — re-cuts each hit out of its bin from osmoflow's
   coordinates, giving both nucleotide and protein sequence without calling genes again.
 - `SELECT_GTDB_REPS`, `HMMSEARCH_GTDB`, `COLLECT_GTDB_HITS` — searches a GTDB backbone
@@ -37,3 +43,6 @@ evidence for transfer side by side.
   relatives. An ancient duplication violates that; read the reconciliation instead when a
   family has many multi-copy species.
 - Fitch parsimony gives a lower bound on the number of events, not a rate.
+- `gor` is among the default genes but is a poor vertical control on these bins: it is in
+  125 of the 5,496 that pass QC. `mscL` (4,422) or `trkA` (3,908) are better. See
+  `docs/usage.md`.
