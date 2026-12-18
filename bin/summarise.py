@@ -12,6 +12,11 @@ own failure mode, and they are reported side by side so they can be read togethe
                              paralogs. A family whose cutoff was calibrated on
                              overlapping score distributions can produce every other
                              signal in this table through paralogy alone.
+  detector_class,            the detector's own verdict on its prevalence, from the
+  prevalence_bias            project's gene_prevalence table. 'neither' /
+                             'uninterpretable in either direction' means the count is
+                             neither an upper nor a lower bound, so the distribution
+                             this whole analysis rests on is not pinned down.
   multi_profile_hits         sequences that also passed another gene's profile
 
 A gene is a transfer candidate when several of these agree and the family is clean.
@@ -30,6 +35,26 @@ def read_tsv(path):
         return []
     with open(path) as fh:
         return list(csv.DictReader(fh, delimiter="\t"))
+
+
+def read_table(path):
+    """Read a TSV, or a semicolon-separated CSV as R's write.csv2 writes one. The
+    delimiter is taken from the header line, not the extension."""
+    if not path or not os.path.exists(path) or os.path.getsize(path) == 0:
+        return []
+    with open(path) as fh:
+        first = fh.readline()
+    delimiter = ";" if first.count(";") > first.count("\t") else "\t"
+    with open(path) as fh:
+        return list(csv.DictReader(fh, delimiter=delimiter))
+
+
+def decimal(value):
+    """Parse a number written with either a decimal point or a decimal comma."""
+    try:
+        return float((value or "").strip().replace(",", "."))
+    except ValueError:
+        return float("nan")
 
 
 def read_keyed(path):
@@ -60,6 +85,10 @@ def main():
     ap.add_argument("--species-tree-summary", nargs="*", default=[])
     ap.add_argument("--derep-summary", nargs="*", default=[])
     ap.add_argument("--gtdb-hits-summary", default=None)
+    ap.add_argument("--gene-prevalence", default=None,
+                    help="the project's gene_prevalence table (TSV, or a semicolon CSV "
+                         "with decimal commas): detector_class, prevalence_bias and the "
+                         "prevalence in the cohort itself")
     ap.add_argument("--composition", default=None)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -82,6 +111,8 @@ def main():
     derep = {g: rows[0] for g, rows in by_gene(args.derep_summary).items() if rows}
     gtdb_hits = {r["gene"]: r for r in read_tsv(args.gtdb_hits_summary)
                  if r.get("gene")}
+    prevalence = {r["gene"]: r for r in read_table(args.gene_prevalence)
+                  if r.get("gene")}
 
     # Family composition: counts per source, and how many phyla the hits span
     family = {}
@@ -126,7 +157,9 @@ def main():
             bucket["gc3"].append(abs(gc3_diff))
 
     fields = [
-        "gene", "calibration_status", "cutoff_bits", "multi_profile_hits",
+        "gene", "calibration_status", "detector_class", "prevalence_bias",
+        "cohort_bins_present", "cohort_prevalence", "cohort_species_present",
+        "cutoff_bits", "multi_profile_hits",
         "family_sequences", "helius_sequences", "gtdb_sequences", "phyla_in_family",
         "genomes_in_family", "sequences_after_derep",
         "genomes_on_species_tree", "species_with_multiple_copies",
@@ -145,6 +178,14 @@ def main():
         writer.writeheader()
         for gene in genes:
             row = {"gene": gene}
+
+            cohort = prevalence.get(gene, {})
+            row["detector_class"] = cohort.get("detector_class", "")
+            row["prevalence_bias"] = cohort.get("prevalence_bias", "")
+            row["cohort_bins_present"] = cohort.get("n_present", "")
+            if cohort.get("prevalence"):
+                row["cohort_prevalence"] = "%.4f" % decimal(cohort["prevalence"])
+            row["cohort_species_present"] = cohort.get("n_species_present", "")
 
             hits = gtdb_hits.get(gene, {})
             row["calibration_status"] = hits.get("calibration_status", "")
@@ -213,6 +254,20 @@ def main():
         print("note: %s were calibrated on overlapping score distributions; curate "
               "those families before reading their transfer counts"
               % ", ".join(unclean), file=sys.stderr)
+    if prevalence:
+        missing = [g for g in genes if g not in prevalence]
+        if missing:
+            print("note: %s are absent from the gene_prevalence table; the detector may "
+                  "have been withdrawn, or folded into a paralog group, in which case its "
+                  "own prevalence is not interpretable on its own"
+                  % ", ".join(missing), file=sys.stderr)
+        blind = [g for g in genes
+                 if prevalence.get(g, {}).get("detector_class") == "neither"]
+        if blind:
+            print("note: %s are 'uninterpretable in either direction': their prevalence "
+                  "is neither an upper nor a lower bound, so read the gain/loss and "
+                  "transfer counts as being about the detected set, not the true one"
+                  % ", ".join(blind), file=sys.stderr)
 
 
 if __name__ == "__main__":

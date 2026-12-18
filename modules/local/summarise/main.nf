@@ -15,6 +15,7 @@ process SUMMARISE {
     events: Bag<Path>
     gtdb_hits_summary: Path
     composition: Path
+    gene_prevalence: Iterable<Path>
 
     output:
     record(table: file('hgt_summary.tsv'))
@@ -29,6 +30,7 @@ process SUMMARISE {
     def trait_arg = trait_summary ? "--trait-summary ${trait_summary.join(' ')}" : ''
     def autest_arg = autest ? "--autest ${autest.join(' ')}" : ''
     def events_arg = events ? "--events ${events.join(' ')}" : ''
+    def prevalence_arg = gene_prevalence ? "--gene-prevalence ${gene_prevalence.join(' ')}" : ''
     """
     summarise.py \\
         --genes ${genes} \\
@@ -40,6 +42,7 @@ process SUMMARISE {
         ${events_arg} \\
         --gtdb-hits-summary ${gtdb_hits_summary} \\
         --composition ${composition} \\
+        ${prevalence_arg} \\
         --out hgt_summary.tsv
     """
 

@@ -43,6 +43,10 @@ params {
     // participant_id is carried through. GTDB-Tk is still read, for the reference
     // accession each bin is grafted onto.
     bin_annotation: Path?         = null   // e.g. data/bin_annotation_merged.csv
+    // The project's gene_prevalence table. Only reported, never used to filter: its
+    // detector_class/prevalence_bias say whether a gene's prevalence is interpretable,
+    // which gates how the transfer counts may be read.
+    gene_prevalence: Path?        = null   // e.g. data/gene_prevalence.csv
 
     // --- Reference data -----------------------------------------------------
     osmo_db: Path?                = null   // unpacked osmo_refdb release (v11+): hmms/, alignments/, refs/
@@ -50,8 +54,9 @@ params {
 
     // --- Which gene families to test ----------------------------------------
     // Comma-separated. The default is the pilot: four patchy candidates and two
-    // broad controls. Every name must match an HMM in <osmo_db>/hmms.
-    genes: String                 = 'kdpA,opuCB,opuAA,betL,trkA,gor'
+    // broad controls, chosen on the detector classes in gene_prevalence (see
+    // docs/usage.md). Every name must match an HMM in <osmo_db>/hmms.
+    genes: String                 = 'kdpA,mrpG,opuCB,betL,murB,trkA'
 
     // --- Genome quality filter (MIMAG-style; bin contamination fakes transfer) ---
     min_completeness: Float       = 90.0f
@@ -115,6 +120,9 @@ workflow {
     }
     if (params.bin_annotation && !params.bin_annotation.exists()) {
         error "--bin_annotation does not exist: ${params.bin_annotation}"
+    }
+    if (params.gene_prevalence && !params.gene_prevalence.exists()) {
+        error "--gene_prevalence does not exist: ${params.gene_prevalence}"
     }
     if (params.run_mobile && !params.genomad_db) {
         error "--run_mobile needs --genomad_db (geNomad database directory)"

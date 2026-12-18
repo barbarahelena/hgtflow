@@ -38,20 +38,22 @@
 
 ## summary/hgt_summary.tsv
 
-One row per gene family. Read `calibration_status` first: where the profile was not
-cleanly separated from its decoys, the family boundary is uncertain and every other
-signal can be produced by paralogy.
+One row per gene family. Read `detector_class` and `calibration_status` first: where the
+profile was not cleanly separated from its decoys, the family boundary is uncertain and
+every other signal in the row can be produced by paralogy alone.
 
 | Column | Meaning |
 | --- | --- |
 | `calibration_status`, `cutoff_bits` | from osmo_refdb's `cutoff_manifest.tsv` |
+| `detector_class`, `prevalence_bias` | the detector's grade, from `--gene_prevalence`: `clean`, `absence_safe` (upper bound), `presence_safe` (lower bound), `specificity_untested`, or `neither` |
+| `cohort_bins_present`, `cohort_prevalence`, `cohort_species_present` | the gene's prevalence in the cohort itself, as that table counted it — not the tips on this family's tree |
 | `multi_profile_hits` | GTDB proteins that also passed another gene's profile |
 | `family_sequences`, `helius_sequences`, `gtdb_sequences` | what the family is made of |
 | `phyla_in_family`, `genomes_in_family` | its taxonomic spread |
 | `sequences_after_derep` | what the tree was actually built from |
 | `genomes_on_species_tree` | tips the family was reconciled against |
 | `species_with_multiple_copies` | multi-copy species; many of these weaken the AU test |
-| `tips_present`, `prevalence` | carriers among the genomes searched |
+| `tips_present`, `prevalence` | carriers among the genomes searched (GTDB backbone included, so this is not the cohort prevalence above) |
 | `parsimony_gains`, `parsimony_losses` | fewest events explaining the pattern |
 | `consentrait_tauD` | mean depth of the trait-carrying clades |
 | `positive_clades`, `singleton_clades` | how scattered those clades are |
@@ -107,6 +109,13 @@ Maps every tree label to its original name, its source (`helius`, `gtdb`, `refer
 is how a tip in a tree viewer is traced back to a bin or a GTDB accession. For `helius`
 rows it also carries `batch` and `participant_id`: before reading a tight HELIUS clade as
 a transfer, check whether it is one species sampled across many participants.
+
+For `outgroup` rows the `genome` column holds the file the outgroup came from. Only a few
+genes in osmo_refdb have a `decoy.faa`, built to sit just outside the family; the rest fall
+back to `negative.clustered.faa`, the near-neighbour set the cutoff was calibrated against.
+That set need not be a single sister group, so where it was used the root is provisional —
+which matters for reading a transfer's direction, though GeneRax re-roots the gene tree
+itself.
 
 ## families/\<gene\>/species_tree/
 

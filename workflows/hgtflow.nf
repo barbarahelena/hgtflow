@@ -109,6 +109,11 @@ workflow HGTFLOW {
     def bin_annotation = params.bin_annotation
         ? [file(params.bin_annotation, checkIfExists: true)]
         : []
+    // Carried straight to the summary: the detector's own verdict on whether its
+    // prevalence can be read as an upper bound, a lower bound, or neither.
+    def gene_prevalence = params.gene_prevalence
+        ? [file(params.gene_prevalence, checkIfExists: true)]
+        : []
     def ch_genomes = PREPARE_GENOMES(
         bin_annotation,
         resolveSummaries(params.checkm2 as String, mag_results, 'checkm2_summary.tsv', 'checkm2', !bin_annotation),
@@ -241,5 +246,6 @@ workflow HGTFLOW {
         ch_events,
         ch_gtdb.map { r -> r.summary },
         ch_composition,
+        gene_prevalence,
     )
 }

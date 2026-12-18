@@ -176,7 +176,17 @@ def main():
               file=sys.stderr)
 
     # --- 4. decoys, as an outgroup ------------------------------------------------------
-    decoy = first_existing(os.path.join(refs_dir, "%s.decoy.faa" % gene))
+    # A decoy set is the ideal outgroup: sequences built to sit just outside the family.
+    # Only a few genes have one, so fall back to the detector's curated negative set,
+    # which is the near-neighbour sequences the cutoff was calibrated against. That set
+    # is not guaranteed to be a single sister group, so it roots the tree less reliably;
+    # which file was used is printed, and recorded in the metadata as the outgroup source.
+    decoy = first_existing(
+        os.path.join(refs_dir, "%s.decoy.faa" % gene),
+        os.path.join(refs_dir, "%s.negative.clustered.faa" % gene),
+        os.path.join(refs_dir, "%s.negative.faa" % gene),
+    )
+    outgroup_source = os.path.basename(decoy).replace(gene + ".", "") if decoy else ""
     n_outgroup = 0
     if decoy and args.max_outgroup > 0:
         entries = list(read_fasta(decoy))
@@ -189,16 +199,20 @@ def main():
             outgroup_labels.append(label)
             metadata.append({
                 "label": label, "original_name": name, "source": "outgroup",
-                "gene": gene, "genome": "", "batch": "", "participant_id": "",
-                "reference_genome": "",
+                "gene": gene, "genome": outgroup_source,
+                "batch": "", "participant_id": "", "reference_genome": "",
                 "domain": "", "phylum": "", "class": "", "order": "", "family": "",
                 "genus": "", "species": "", "completeness": "", "contamination": "",
                 "length": len(seq),
             })
             n_outgroup += 1
     else:
-        print("note: no decoy set for %s; the gene tree will be left unrooted"
+        print("note: no decoy or negative set for %s; the gene tree will be left unrooted"
               % gene, file=sys.stderr)
+    if n_outgroup and outgroup_source != "decoy.faa":
+        print("note: %s has no decoy set; rooted on %d sequences from %s instead, which "
+              "need not form a single sister group - treat the root as provisional"
+              % (gene, n_outgroup, outgroup_source), file=sys.stderr)
 
     if not records:
         sys.exit("family %s is empty: no sequences from any source" % gene)

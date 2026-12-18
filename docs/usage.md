@@ -75,6 +75,7 @@ Apptainer cannot start. Submit it as a job, as with a real run.
 | `--checkm2` | — | glob of `checkm2_summary.tsv` files, instead of `--mag_results` |
 | `--gtdbtk` | — | glob of `gtdbtk_summary.tsv` files, instead of `--mag_results` |
 | `--bin_annotation` | — | a curated per-bin table whose `pass_qc` decides which bins are used |
+| `--gene_prevalence` | — | the project's `gene_prevalence.csv`; reported in the summary, never used to filter |
 | `--osmo_db` | required | unpacked osmo_refdb release, v11 or later |
 | `--gtdb` | required | the directory `scripts/download_gtdb.sh` built |
 
@@ -86,31 +87,52 @@ which the bin cannot be placed on the species tree.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `--genes` | `kdpA,opuCB,opuAA,betL,trkA,gor` | comma-separated; each needs an HMM in `<osmo_db>/hmms` |
+| `--genes` | `kdpA,mrpG,opuCB,betL,murB,trkA` | comma-separated; each needs an HMM in `<osmo_db>/hmms` |
 
 The default is a pilot: four patchy candidates and two broad controls. Controls matter —
 without a gene you expect to be vertical, there is nothing to judge a transfer count
 against.
 
-Counting over the 5,496 bins that pass QC, the osmoflow annotate results give:
+Breadth is the obvious way to pick candidates and the wrong way to pick them alone,
+because a detector that cannot tell a gene from its paralogs produces breadth by itself.
+`gene_prevalence.csv` grades each detector, and that grade decides how far a row in the
+summary can be read:
 
-| gene | bins | of 5,496 | role in the pilot |
-| --- | ---: | ---: | --- |
-| `mscL` | 4,422 | 80.5% | broad, expected vertical |
-| `trkA` | 3,908 | 71.1% | broad, expected vertical |
-| `mazG` | 3,882 | 70.6% | broad, expected vertical |
-| `kdpA` | 908 | 16.5% | broad but patchy — best transfer candidate |
-| `opuCB` | 426 | 7.8% | patchy |
-| `opuAA` | 169 | 3.1% | patchy |
-| `gor` | 125 | 2.3% | intended as a control, but too rare to be one |
-| `betL` | 65 | 1.2% | patchy, and small |
+| class | what it means for a transfer count |
+| --- | --- |
+| `clean` | prevalence is unbiased; the count is about the gene |
+| `absence_safe` | prevalence is an upper bound, paralogs inflate it; a scattered pattern may be paralogy |
+| `presence_safe` | prevalence is a lower bound, true carriers are missed; absences are not evidence of loss |
+| `specificity_untested` | recall is known, specificity is not; false positives are unquantified |
+| `neither` | neither bound holds; the count describes the detected set, not the gene |
 
-`gor` is in the defaults for continuity with earlier triage, where it looked common. On
-these bins it is not: 125 genomes is too few, and too unevenly spread, to say what a
-vertical gene's transfer count looks like. `mscL` is the better second control. Note also
-that a triage table built from a different detector calibration will disagree with these
-counts for some genes — the counts above come from the annotate run these coordinates
-are from, so they are the ones that describe the data going in.
+Over the 5,496 bins that pass QC:
+
+| gene | bins | of 5,496 | species | class | role in the pilot |
+| --- | ---: | ---: | ---: | --- | --- |
+| `murB` | 5,175 | 94.2% | 691 | `clean` | the control: near-universal, unbiased detector |
+| `trkA` | 3,908 | 71.1% | 461 | `neither` | second broad control, read with care |
+| `kdpA` | 908 | 16.5% | 131 | `specificity_untested` | broad but patchy — headline candidate |
+| `mrpG` | 485 | 8.8% | 39 | `clean` | patchy *and* cleanly detected — the strongest test |
+| `opuCB` | 426 | 7.8% | — | (in `opu_permease`) | patchy; interpretable only as part of the group |
+| `betL` | 65 | 1.2% | 21 | `absence_safe` | patchy, small, and ~31% of hits may be paralogs |
+
+Three notes on this set:
+
+- **`mrpG` is the best-posed question here.** It is patchy (8.8% of bins, 5.4% of species)
+  and its detector separates cleanly, so a scattered distribution cannot be blamed on
+  paralogy. `kdpA` is patchier still but its specificity was never tested.
+- **`murB` replaced `gor` as the control.** `gor` is in 125 bins (2.3%) and is
+  `neither` — too rare and too uncertain to show what a vertical gene looks like.
+  `murB` is in 94.2% of bins and 96% of species with an unbiased detector.
+- **`opuAA` was dropped and `opuCB` demoted.** The current `gene_prevalence.csv` folds
+  `opuAB`, `opuBB` and `opuCB` into one `opu_permease` group (717 bins, 13.0%), because
+  the individual subunit models cannot be told apart. `opuCB` stays in the pilot as a
+  family to build a tree from, but its own prevalence is not a separate fact.
+
+`ktrB`, `ktrD`, `trkH`, `mrpC` and `mrpD` are absent from the current prevalence table
+altogether. Running them is possible — the HMMs exist — but nothing says what their
+counts mean.
 
 ### Genome quality
 

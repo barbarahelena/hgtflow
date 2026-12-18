@@ -22,7 +22,9 @@ evidence for transfer side by side.
   (one representative per genus by default) plus every reference a passing bin sits on,
   using each profile's own GA cutoff.
 - `COMBINE_FAMILY` — assembles the family from HELIUS hits, GTDB homologues, osmo_refdb's
-  curated positives as anchors, and its decoy set as an outgroup for rooting.
+  curated positives as anchors, and an outgroup for rooting: the decoy set where one
+  exists (only betL and gor in v11), otherwise the curated negative set, with a warning
+  that such a root is provisional. The outgroup's source is recorded in the metadata.
 - `MMSEQS_DEREP`, `MAFFT_ALIGN`, `CLIPKIT_TRIM`, `IQTREE_TREE` — the tree.
 - `SPECIES_TREE` — places the family on the pruned GTDB tree, writing the GeneRax mapping,
   an AU-test constraint tree, and a presence/absence table over every genome searched.
@@ -32,7 +34,19 @@ evidence for transfer side by side.
 - `COMPOSITION` — GC, GC3 and tetranucleotide of each hit against its own genome, with a
   percentile from same-length windows of that genome.
 - `SUMMARISE` — one row per gene, every signal beside the profile's calibration status.
+  With `--gene_prevalence` it also carries the detector's own grade — `detector_class` and
+  `prevalence_bias` — and the gene's prevalence in the cohort, and warns when a gene is
+  `neither` (its prevalence is neither an upper nor a lower bound) or absent from the
+  table altogether, which is what happens to a subunit folded into a paralog group.
 - `scripts/download_gtdb.sh` — fetches GTDB r226 on the staging partition.
+
+### Changed
+
+- Default `--genes` is now `kdpA,mrpG,opuCB,betL,murB,trkA`. `murB` replaces `gor` as the
+  vertical control: `gor` is in 125 of the 5,496 passing bins and graded `neither`, while
+  `murB` is in 94.2% of them with an unbiased detector. `mrpG` is added as the pilot's
+  best-posed question — patchy (8.8% of bins, 5.4% of species) *and* cleanly detected, so
+  a scattered distribution cannot be blamed on paralogy. `opuAA` was dropped.
 
 ### Known limitations
 
@@ -43,6 +57,8 @@ evidence for transfer side by side.
   relatives. An ancient duplication violates that; read the reconciliation instead when a
   family has many multi-copy species.
 - Fitch parsimony gives a lower bound on the number of events, not a rate.
-- `gor` is among the default genes but is a poor vertical control on these bins: it is in
-  125 of the 5,496 that pass QC. `mscL` (4,422) or `trkA` (3,908) are better. See
-  `docs/usage.md`.
+- `opuCB` is in the default genes but the current `gene_prevalence.csv` folds it, `opuAB`
+  and `opuBB` into one `opu_permease` group: the subunit models cannot be told apart, so a
+  tree can be built for `opuCB` but its own prevalence is not a separate fact.
+- `ktrB`, `ktrD`, `trkH`, `mrpC` and `mrpD` have HMMs but no row in the prevalence table,
+  so nothing says what a count for them would mean.
