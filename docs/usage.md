@@ -104,11 +104,12 @@ which the bin cannot be placed on the species tree.
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `--genes` | `kdpA,mrpG,opuCB,betL,murB,trkA` | comma-separated; each needs an HMM in `<osmo_db>/hmms` |
+| `--genes` | `kdpA,mrpG,opuCB,betL,murB,trkA,mscL,mazG` | comma-separated; each needs an HMM in `<osmo_db>/hmms` |
 
-The default is a pilot: four patchy candidates and two broad controls. Controls matter —
-without a gene you expect to be vertical, there is nothing to judge a transfer count
-against.
+The default is a pilot: four patchy candidates and four broad controls. Controls matter —
+without genes you expect to be vertical, there is nothing to judge a transfer count
+against, and more than one is worth having, because any single control may turn out to
+have been transferred itself.
 
 Breadth is the obvious way to pick candidates and the wrong way to pick them alone,
 because a detector that cannot tell a gene from its paralogs produces breadth by itself.
@@ -125,23 +126,42 @@ summary can be read:
 
 Over the 5,496 bins that pass QC:
 
-| gene | bins | of 5,496 | species | class | role in the pilot |
-| --- | ---: | ---: | ---: | --- | --- |
-| `murB` | 5,175 | 94.2% | 691 | `clean` | the control: near-universal, unbiased detector |
-| `trkA` | 3,908 | 71.1% | 461 | `neither` | second broad control, read with care |
-| `kdpA` | 908 | 16.5% | 131 | `specificity_untested` | broad but patchy — headline candidate |
-| `mrpG` | 485 | 8.8% | 39 | `clean` | patchy *and* cleanly detected — the strongest test |
-| `opuCB` | 426 | 7.8% | — | (in `opu_permease`) | patchy; interpretable only as part of the group |
-| `betL` | 65 | 1.2% | 21 | `absence_safe` | patchy, small, and ~31% of hits may be paralogs |
+`sites` below is the HMM's profile length, which bounds how many alignment columns the
+gene tree can be inferred from — see the note after the table.
 
-Three notes on this set:
+| gene | bins | of 5,496 | species | sites | class | role in the pilot |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| `murB` | 5,175 | 94.2% | 691 | 257 | `clean` | the control: near-universal, unbiased detector |
+| `mscL` | 4,422 | 80.5% | 532 | **111** | `neither` | broad control; too short to resolve a tree |
+| `trkA` | 3,908 | 71.1% | 461 | 432 | `neither` | broad control, well-sized alignment |
+| `mazG` | 3,882 | 70.6% | 471 | 245 | `neither` | broad control |
+| `kdpA` | 908 | 16.5% | 131 | 540 | `specificity_untested` | broad but patchy — headline candidate |
+| `mrpG` | 485 | 8.8% | 39 | **91** | `clean` | cleanest detector, shortest alignment |
+| `opuCB` | 426 | 7.8% | — | 209 | (in `opu_permease`) | patchy; interpretable only as part of the group |
+| `betL` | 65 | 1.2% | 21 | 480 | `absence_safe` | patchy, and ~31% of hits may be paralogs |
 
-- **`mrpG` is the best-posed question here.** It is patchy (8.8% of bins, 5.4% of species)
-  and its detector separates cleanly, so a scattered distribution cannot be blamed on
-  paralogy. `kdpA` is patchier still but its specificity was never tested.
-- **`murB` replaced `gor` as the control.** `gor` is in 125 bins (2.3%) and is
-  `neither` — too rare and too uncertain to show what a vertical gene looks like.
-  `murB` is in 94.2% of bins and 96% of species with an unbiased detector.
+**A short alignment is its own failure mode, separate from the detector.** A protein tree
+built from ~100 columns is weakly resolved however many tips it has: branch support stays
+low, and the AU test fails to reject anything because the likelihood surface is flat. Read
+a non-significant `p_AU` there as *no signal either way*, not as evidence of vertical
+inheritance. `SUMMARISE` reports `alignment_sites` and warns below 150 columns.
+
+That cuts both ways in this set. `mrpG` has the cleanest detector of any patchy gene, which
+is why it is here — but at 91 positions its gene tree will be the least resolved of the
+eight, so the reconciliation will carry more weight than the topology test. `mscL` has the
+same problem as a control. `trkA` (432) and `mazG` (245) are the controls whose trees can
+actually be resolved, and `kdpA` (540) is the candidate best placed to give a clear answer.
+
+Three further notes on this set:
+
+- **`murB` replaced `gor` as the control.** `gor` is in 125 bins (2.3%) and is `neither` —
+  too rare and too uncertain to show what a vertical gene looks like. `murB` is in 94.2% of
+  bins and 96% of species with an unbiased detector.
+- **`mscL` and `mazG` are extra controls, not clean ones.** Both are graded `neither` and
+  both were calibrated on overlapping score distributions, so paralogy could inflate their
+  families and hence their apparent transfers. For a control that is the tolerable
+  direction of error: a vertical gene that *looks* slightly mobile sets a conservative bar
+  for the candidates.
 - **`opuAA` was dropped and `opuCB` demoted.** The current `gene_prevalence.csv` folds
   `opuAB`, `opuBB` and `opuCB` into one `opu_permease` group (717 bins, 13.0%), because
   the individual subunit models cannot be told apart. `opuCB` stays in the pilot as a

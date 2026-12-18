@@ -48,6 +48,7 @@ process SPECIES_TREE {
         --metadata ${metadata} \\
         --gtdb-trees ${gtdb_trees.join(' ')} \\
         --gtdb-selection ${gtdb_selection} \\
+        --alignment ${alignment} \\
         --out-species ${gene}.species.newick \\
         --out-gene-tree ${gene}.gene.newick \\
         --out-mapping ${gene}.mapping.link \\

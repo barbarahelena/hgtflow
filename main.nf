@@ -53,10 +53,12 @@ params {
     gtdb: Path?                   = null   // GTDB reference directory from scripts/download_gtdb.sh
 
     // --- Which gene families to test ----------------------------------------
-    // Comma-separated. The default is the pilot: four patchy candidates and two
-    // broad controls, chosen on the detector classes in gene_prevalence (see
-    // docs/usage.md). Every name must match an HMM in <osmo_db>/hmms.
-    genes: String                 = 'kdpA,mrpG,opuCB,betL,murB,trkA'
+    // Comma-separated. The default is the pilot: four patchy candidates and four
+    // broad controls, chosen on the detector classes in gene_prevalence. Note that
+    // mrpG and mscL have 91- and 111-position profiles, so their gene trees are
+    // weakly resolved whatever their size (see docs/usage.md). Every name must match
+    // an HMM in <osmo_db>/hmms.
+    genes: String                 = 'kdpA,mrpG,opuCB,betL,murB,trkA,mscL,mazG'
 
     // --- Genome quality filter (MIMAG-style; bin contamination fakes transfer) ---
     min_completeness: Float       = 90.0f

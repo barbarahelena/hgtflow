@@ -53,6 +53,7 @@ every other signal in the row can be produced by paralogy alone.
 | `sequences_after_derep` | what the tree was actually built from |
 | `genomes_on_species_tree` | tips the family was reconciled against |
 | `species_with_multiple_copies` | multi-copy species; many of these weaken the AU test |
+| `alignment_sites` | columns the gene tree was inferred from. Under ~150 a protein tree is weakly resolved whatever its size, so a `p_AU` that fails to reject the species tree means no signal either way, not vertical inheritance |
 | `tips_present`, `prevalence` | carriers among the genomes searched (GTDB backbone included, so this is not the cohort prevalence above) |
 | `parsimony_gains`, `parsimony_losses` | fewest events explaining the pattern |
 | `consentrait_tauD` | mean depth of the trait-carrying clades |

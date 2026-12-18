@@ -41,6 +41,9 @@ def main():
     ap.add_argument("--metadata", required=True)
     ap.add_argument("--gtdb-trees", nargs="+", required=True)
     ap.add_argument("--gtdb-selection", required=True)
+    ap.add_argument("--alignment", default=None,
+                    help="the trimmed alignment the gene tree was built from; its width "
+                         "is reported, because a short one cannot resolve a tree")
     ap.add_argument("--out-species", required=True)
     ap.add_argument("--out-gene-tree", required=True)
     ap.add_argument("--out-mapping", required=True)
@@ -205,6 +208,23 @@ def main():
                              row.get("genus", ""), row.get("species", "")])
 
     multi_copy = sum(1 for v in by_species.values() if len(v) > 1)
+    # How many columns the tree was actually inferred from. A gene tree from a hundred
+    # columns is weakly resolved however many tips it has, and then "the gene tree does
+    # not conflict with the species tree" means there was no signal either way, not that
+    # the gene was inherited vertically. The number belongs next to the conflict tests.
+    alignment_sites = 0
+    if args.alignment and os.path.exists(args.alignment):
+        with open(args.alignment) as fh:
+            width, seen = 0, False
+            for line in fh:
+                if line.startswith(">"):
+                    if seen:
+                        break
+                    seen = True
+                elif seen:
+                    width += len(line.strip())
+            alignment_sites = width
+
     with open(args.out_summary, "w") as fh:
         fh.write("metric\tvalue\n")
         fh.write("gene\t%s\n" % args.gene)
@@ -215,6 +235,7 @@ def main():
         fh.write("genomes_in_species_tree\t%d\n" % len(present))
         fh.write("genomes_dropped_other_domain\t%d\n" % len(dropped_other_domain))
         fh.write("species_with_multiple_copies\t%d\n" % multi_copy)
+        fh.write("alignment_sites\t%s\n" % (alignment_sites if alignment_sites else ""))
 
     print("%s: %d leaves on %d species tips (%d multi-copy); %d leaves unmapped"
           % (args.gene, len(usable), len(present), multi_copy, len(unmapped)),

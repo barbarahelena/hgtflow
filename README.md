@@ -83,7 +83,7 @@ nextflow run barbarahelena/hgtflow \
     --mag_results .../mag_results \
     --osmo_db     /projects/0/prjs1784/data/osmo_refdb/releases/v11 \
     --gtdb        /projects/0/prjs1784/data/gtdb/r226 \
-    --genes       kdpA,mrpG,opuCB,betL,murB,trkA \
+    --genes       kdpA,mrpG,opuCB,betL,murB,trkA,mscL,mazG \
     --outdir      results_hgtflow \
     -profile      snellius
 ```

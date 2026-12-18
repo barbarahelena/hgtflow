@@ -52,6 +52,15 @@ evidence for transfer side by side.
   grouped by phylum and HELIUS by species, matching where each side's redundancy sits. At
   the 1,500 default murB keeps all 204 GTDB phyla and 646 of 691 HELIUS species;
   truncation would have kept 3 phyla.
+- `mscL` and `mazG` added to the default genes, as extra broad controls: one control can
+  itself turn out to be mobile. Both are graded `neither` and were calibrated on
+  overlapping distributions, which for a control is the tolerable direction of error — a
+  vertical gene that looks slightly mobile sets a conservative bar.
+- `SUMMARISE` reports `alignment_sites`, the number of columns the gene tree was inferred
+  from, and warns below 150. This is a failure mode independent of the detector: `mrpG`
+  (91 profile positions) and `mscL` (111) give weakly resolved trees whatever their size,
+  so a non-significant AU test there is absence of signal, not evidence of vertical
+  inheritance.
 - Default `--gtdb_rank` is now `order` (2,164 taxa) rather than `genus` (29,405). Genus
   rank makes the pilot a multi-week run for no gain at this stage; order rank still
   separates a long-range jump from vertical inheritance.

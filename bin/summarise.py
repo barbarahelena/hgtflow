@@ -8,6 +8,10 @@ own failure mode, and they are reported side by side so they can be read togethe
   parsimony_gains, tauD      whether the trait is clade-wide or scattered
   p_AU                       whether the data reject a species-tree topology
   transfers                  reconciliation's count, the closest thing to an answer
+  alignment_sites            columns the gene tree was inferred from. Below ~150 a
+                             protein tree is weakly resolved whatever its size, and then
+                             a p_AU that fails to reject the species tree means there was
+                             no signal either way - not that the gene is vertical.
   calibration_status         how cleanly the profile separated true members from
                              paralogs. A family whose cutoff was calibrated on
                              overlapping score distributions can produce every other
@@ -162,7 +166,7 @@ def main():
         "cutoff_bits", "multi_profile_hits",
         "family_sequences", "helius_sequences", "gtdb_sequences", "phyla_in_family",
         "genomes_in_family", "sequences_after_derep",
-        "genomes_on_species_tree", "species_with_multiple_copies",
+        "genomes_on_species_tree", "species_with_multiple_copies", "alignment_sites",
         "tips_scored", "tips_present", "prevalence",
         "parsimony_gains", "parsimony_losses", "consentrait_tauD", "positive_clades",
         "singleton_clades",
@@ -204,6 +208,7 @@ def main():
                 row["sequences_after_derep"] = derep[gene].get("sequences_kept", "")
 
             place = placement.get(gene, {})
+            row["alignment_sites"] = place.get("alignment_sites", "")
             row["genomes_on_species_tree"] = place.get("genomes_in_species_tree", "")
             row["species_with_multiple_copies"] = place.get("species_with_multiple_copies", "")
 
@@ -254,6 +259,16 @@ def main():
         print("note: %s were calibrated on overlapping score distributions; curate "
               "those families before reading their transfer counts"
               % ", ".join(unclean), file=sys.stderr)
+    thin = []
+    for gene in genes:
+        sites = to_float(placement.get(gene, {}).get("alignment_sites", ""))
+        if sites is not None and 0 < sites < 150:
+            thin.append("%s (%d)" % (gene, int(sites)))
+    if thin:
+        print("note: %s were inferred from under 150 alignment columns; those gene trees "
+              "are weakly resolved, so read a non-significant p_AU as absence of signal "
+              "rather than evidence of vertical inheritance"
+              % ", ".join(thin), file=sys.stderr)
     if prevalence:
         missing = [g for g in genes if g not in prevalence]
         if missing:
