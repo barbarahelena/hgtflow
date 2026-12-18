@@ -18,9 +18,26 @@ must equal the bin FASTA's name without its extension.
 sbatch scripts/download_gtdb.sh
 ```
 
-About 95 GB, mostly the protein representatives. The job runs on Snellius's `staging`
-partition because compute nodes have no outbound internet. It is safe to resubmit: parts
-already fetched are skipped, and partial downloads resume.
+About 95 GB, mostly the protein representatives, unpacking to roughly 300 GB more. The job
+runs on Snellius's `staging` partition because compute nodes have no outbound internet. It
+is safe to resubmit: parts already fetched are skipped, and partial downloads resume.
+
+The two halves cost very differently, so `STAGE` splits them:
+
+| `STAGE` | What | Cost |
+| --- | --- | --- |
+| `small` | trees, taxonomy, metadata, marker MSA | ~0.6 GB, minutes |
+| `proteins` | protein reps: fetch, md5-verify, unpack, index | ~94 GB, hours |
+| `all` | both, in that order | the default |
+
+```bash
+STAGE=small    sbatch scripts/download_gtdb.sh   # enough to start building families
+STAGE=proteins sbatch scripts/download_gtdb.sh   # the long one
+```
+
+Before the protein stage the script checks there are ~420 GB free at the destination,
+because finding that out after six hours of downloading is the expensive way to find it
+out.
 
 It fetches **r226**, which is the release GTDB-Tk used for the HELIUS bins
 (`mag_results/summaries/batch*/nf_core_mag_software_mqc_versions.yml` records

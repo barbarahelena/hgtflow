@@ -38,7 +38,9 @@ evidence for transfer side by side.
   `prevalence_bias` — and the gene's prevalence in the cohort, and warns when a gene is
   `neither` (its prevalence is neither an upper nor a lower bound) or absent from the
   table altogether, which is what happens to a subunit folded into a paralog group.
-- `scripts/download_gtdb.sh` — fetches GTDB r226 on the staging partition.
+- `scripts/download_gtdb.sh` — fetches GTDB r226 on the staging partition. `STAGE=small`
+  gets the trees, taxonomy and metadata in minutes; `STAGE=proteins` does the 94 GB
+  archive, after checking there is room for it unpacked.
 
 ### Changed
 
