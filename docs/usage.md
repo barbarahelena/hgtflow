@@ -186,14 +186,57 @@ transfer. `combine_family` prints how many participants and species each family 
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `--gtdb_rank` | `genus` | GTDB backbone: one representative per `genus`, `family`, or all with `species` |
+| `--gtdb_rank` | `order` | GTDB backbone: one representative per taxon at this rank |
+| `--max_family_size` | `1500` | hard cap on family size; `0` removes it |
 | `--derep_id` | `0.95` | MMseqs2 clustering identity |
 | `--derep_cov` | `0.80` | MMseqs2 coverage |
-| `--max_family_size` | `1500` | advisory cap on family size |
 | `--hmm_bitscore` | `db` | `db` uses each profile's own GA cutoff; a number overrides it for all genes |
 
 Leave `--hmm_bitscore` at `db` unless you are deliberately testing sensitivity. The GA
 lines match `hmms/cutoff_manifest.tsv` exactly, so `db` reproduces osmotool's calls.
+
+#### These two set the runtime
+
+Tree inference is superlinear in the number of tips and everything else here is not, so
+these two parameters decide whether a run takes a day or does not finish. `--gtdb_rank`
+sets how many genomes are searched; `--max_family_size` bounds what reaches IQ-TREE.
+
+| `--gtdb_rank` | GTDB r226 taxa | genomes searched |
+| --- | ---: | ---: |
+| `class` | 638 | ~640 |
+| `order` | 2,164 | ~2,200 |
+| `family` | 5,932 | ~5,900 |
+| `genus` | 29,405 | ~29,000 |
+| `species` | 143,614 | all reps |
+
+`order` is the pilot default: it is enough to tell a long-range jump from vertical
+inheritance, and a family built from it fits under the cap with room to spare. Go finer
+once a gene looks worth the time — the finer rank is what localises a transfer to a
+particular clade.
+
+#### How the cap chooses what to keep
+
+The cap is a **sample, not a filter**: a gene's prevalence and its gain/loss counts then
+describe the genomes left in the family, not every genome searched. `COMBINE_FAMILY`
+prints what it dropped.
+
+The curated anchors and the outgroup are reserved first (and scaled down if the cap is
+tighter than they are). What remains is split between the HELIUS hits and the GTDB
+homologues, with each side handing back what it cannot use. Neither side is truncated —
+both are subsampled round-robin across groups, so every group keeps one member before any
+group keeps two, and the two sides are grouped where their redundancy actually sits:
+
+- **GTDB, by phylum.** The backbone holds one genome per taxon at `--gtdb_rank`, so it is
+  not redundant at that rank; what is unequal is how many such taxa each phylum has — 204
+  phyla over 2,164 orders. Grouping by phylum keeps the one-order phylum in the tree, and
+  a rare phylum carrying the gene is the observation this analysis exists to find.
+- **HELIUS, by species.** The cohort is paired and many participants carry the same
+  species, so the redundancy here is many sequences per species, which says nothing about
+  transfer.
+
+On murB — the worst case, near-universal — a 1,500 cap keeps 668 of 2,061 GTDB sequences
+and 667 of 5,691 HELIUS hits, retaining **all 204 GTDB phyla** and **646 of 691 HELIUS
+species**. Truncating the same list instead of sampling it would have kept 3 phyla.
 
 ### Phylogenetics
 
@@ -214,14 +257,48 @@ lines match `hmms/cutoff_manifest.tsv` exactly, so `db` reproduces osmotool's ca
 | `--synteny_window` | `5` | genes each side of a hit; reserved for the synteny step |
 | `--run_mobile` | `false` | reserved for geNomad and ISEScan, not implemented in 0.1.0 |
 
-## Resources
+## Resources and expected runtime
 
-The expensive steps are the HMM search over the GTDB representatives and tree inference.
-The search is split into chunks of 400 genomes; with `--gtdb_rank genus` that is roughly
-a dozen tasks. Tree inference scales with family size, not with the number of families,
-so a single broad family such as `trkA` sets the wall clock. It carries the
-`process_tree` label (8 CPUs, 24 h); raise it in a custom config if a family is very
-large, or lower `--derep_id` to shrink the family first.
+Almost everything here scales with the number of bins or genomes and parallelises across
+SLURM, so it finishes in hours whatever the settings. Tree inference does not: it is
+superlinear in the number of tips and runs one task per gene, so one broad family sets the
+wall clock for the whole run.
+
+For the HELIUS cohort — 15,616 bin FASTAs, 38 GB, 5,496 passing bins — at the defaults:
+
+| Stage | Tasks | Resources | Rough wall clock |
+| --- | ---: | --- | --- |
+| `PREPARE_GENOMES` | 1 | 1 cpu | minutes |
+| `EXTRACT_HITS` | 63 (250 bins each) | 1 cpu | ~20 min |
+| `SELECT_GTDB_REPS` | 1 | 1 cpu | minutes |
+| `HMMSEARCH_GTDB` | ~6 (400 genomes each) | 6 cpu | ~1 h |
+| `COMPOSITION` | 63 | 2 cpu | ~10 min |
+| `COMBINE_FAMILY` → `CLIPKIT_TRIM` | 4 per gene | 2–6 cpu | ~1 h |
+| `IQTREE_TREE` | 1 per gene | 8 cpu, 24 h limit | **hours to a day** |
+| `IQTREE_AUTEST` | 1 per gene | 8 cpu, 24 h limit | a second tree of the same size |
+| `GENERAX` | 1 per gene | 6 cpu | hours |
+| `GAINLOSS`, `SPECIES_TREE`, `SUMMARISE` | 1 per gene / 1 | 1–2 cpu | minutes |
+
+Expect roughly **12–24 hours** for the six-gene pilot. The figures above the tree rows are
+measured or close to it; the tree rows are extrapolations, so treat them as the order of
+magnitude rather than a promise.
+
+Two settings move that number, and nothing else does much:
+
+- **`--gtdb_rank`** sets how many genomes are searched. At `genus` the search becomes ~74
+  tasks instead of ~6, which is still fine — but the families it feeds become far larger,
+  which is not.
+- **`--max_family_size`** bounds what reaches IQ-TREE. Without it a near-universal gene
+  builds a tree of tens of thousands of tips, which does not finish inside the 24 h limit
+  or the 48 h retry. Raising the cap raises the wall clock faster than linearly.
+
+`IQTREE_TREE` and `IQTREE_AUTEST` carry the `process_tree` label (8 CPUs, 24 GB, 24 h,
+retrying once at double). If a family still times out, lower `--max_family_size` or
+`--derep_id` rather than raising the limit: a tree of that size is usually not telling you
+anything the smaller one would not.
+
+Setting `--run_autest false` and `--run_generax false` roughly halves the run, at the cost
+of the two strongest lines of evidence. Prefer shrinking the families.
 
 ## Troubleshooting
 

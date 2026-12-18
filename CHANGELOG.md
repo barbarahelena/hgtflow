@@ -44,6 +44,18 @@ evidence for transfer side by side.
 
 ### Changed
 
+- `--max_family_size` is implemented, where before it was declared and documented as
+  advisory but wired to nothing — so a family grew to whatever the search returned, and a
+  near-universal gene like murB produced a tree IQ-TREE could not finish. It is now a hard
+  cap: anchors and outgroup reserved first, the rest split between the HELIUS hits and the
+  GTDB homologues, each subsampled round-robin across groups rather than truncated. GTDB is
+  grouped by phylum and HELIUS by species, matching where each side's redundancy sits. At
+  the 1,500 default murB keeps all 204 GTDB phyla and 646 of 691 HELIUS species;
+  truncation would have kept 3 phyla.
+- Default `--gtdb_rank` is now `order` (2,164 taxa) rather than `genus` (29,405). Genus
+  rank makes the pilot a multi-week run for no gain at this stage; order rank still
+  separates a long-range jump from vertical inheritance.
+
 - Default `--genes` is now `kdpA,mrpG,opuCB,betL,murB,trkA`. `murB` replaces `gor` as the
   vertical control: `gor` is in 125 of the 5,496 passing bins and graded `neither`, while
   `murB` is in 94.2% of them with an unbiased detector. `mrpG` is added as the pilot's

@@ -54,6 +54,7 @@ process COMBINE_FAMILY {
         --gtdb-selection ${gtdb_selection} \\
         --max-reference 150 \\
         --max-outgroup 15 \\
+        --max-family-size ${params.max_family_size} \\
         --out ${gene}.family.faa \\
         --out-metadata ${gene}.family_metadata.tsv \\
         --out-outgroup ${gene}.outgroup.txt

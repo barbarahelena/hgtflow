@@ -66,10 +66,18 @@ params {
     min_contig_margin: Integer     = 5000   // bp of contig required on each side of a hit
 
     // --- Family construction ------------------------------------------------
-    gtdb_rank: String             = 'genus'  // species reps to search: 'genus' (one per genus), 'family', or 'species' (all)
+    // One GTDB genome per taxon at this rank forms the backbone that is searched.
+    // r226 has 2,164 orders, 5,932 families, 29,405 genera: the rank sets both the
+    // search cost and how finely a transfer can be located. 'order' is the pilot
+    // setting; go finer once a gene looks worth the time.
+    gtdb_rank: String             = 'order'  // domain|phylum|class|order|family|genus|species
     derep_id: Float               = 0.95f     // MMseqs2 clustering identity for the family
     derep_cov: Float              = 0.80f     // MMseqs2 coverage
-    max_family_size: Integer      = 1500     // stop a family from growing past a tractable tree
+    // Tree inference is superlinear in the number of tips, so this is what keeps the
+    // run finite. 0 removes the cap. The curated anchors and outgroup are reserved
+    // first; the rest is split between the HELIUS hits and the GTDB homologues, each
+    // subsampled across phyla so breadth survives the cut.
+    max_family_size: Integer      = 1500
     hmm_bitscore: String          = 'db'     // 'db' = per-gene cutoff from osmo_refdb, or a number applied to all genes
 
     // --- Phylogenetics ------------------------------------------------------

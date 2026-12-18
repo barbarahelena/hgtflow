@@ -103,14 +103,27 @@ placed on a GTDB reference.
 its calibrated cutoff, so `hmmsearch --cut_ga` reproduces osmotool's own calls rather
 than inventing a new threshold.
 
-**The GTDB backbone is subsampled by default.** `--gtdb_rank genus` searches about 5k
-representatives instead of 113k, which makes a pilot affordable. Every reference a
-passing bin was placed on is added regardless, because those tips have to exist for the
-bins to attach to. Use `--gtdb_rank species` for the full set.
+**The GTDB backbone is subsampled by default.** `--gtdb_rank order` searches one
+representative per order — 2,164 in r226, against 29,405 genera and 143,614 species —
+which is what makes a pilot affordable. Every reference a passing bin was placed on is
+added regardless, because those tips have to exist for the bins to attach to. Go finer
+once a gene looks worth it; `--gtdb_rank species` is the full set.
 
-**Trees are rooted on a decoy family.** osmo_refdb calibrated each profile against a
-decoy set, and a sample of it is included as an outgroup. Reconciliation needs an
-orientation, and a decoy the profile was explicitly tested against beats a guess.
+**Families are capped, by sampling rather than truncation.** Tree inference is
+superlinear in the number of tips, so `--max_family_size` bounds what reaches IQ-TREE —
+without it a near-universal gene like murB builds a tree that never finishes. Both the
+HELIUS hits and the GTDB homologues are subsampled round-robin across groups, so every
+group keeps one member before any keeps two: GTDB grouped by phylum, because a rare
+phylum carrying the gene is the whole point, and HELIUS by species, because its
+redundancy is many participants carrying the same organism. The cap is a sample, not a
+filter: prevalence and gain/loss counts then describe the family, not every genome
+searched.
+
+**Trees are rooted on a decoy family, or failing that a negative set.** osmo_refdb
+calibrated each profile against a decoy set, and a sample of it is included as an
+outgroup. Reconciliation needs an orientation, and a decoy the profile was explicitly
+tested against beats a guess. Only a few genes have one; the rest fall back to the
+curated negative set, which roots the tree less firmly, and say so.
 
 **Absence means searched-and-not-found.** The presence/absence table rows every genome
 that was searched, not only the carriers, which is what gain and loss rates are

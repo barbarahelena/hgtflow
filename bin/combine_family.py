@@ -49,6 +49,90 @@ def read_fasta(path):
         yield name, "".join(chunks)
 
 
+def spread_order(items):
+    """Order items so that any prefix of the result is spread over the whole list,
+    by repeated midpoint subdivision. Taking the first k of this order is close to
+    taking k evenly spaced items, without needing to know k in advance. Deterministic.
+    """
+    n = len(items)
+    if n <= 2:
+        return list(items)
+    out, seen = [], set()
+    for idx in (0, n - 1):
+        out.append(items[idx])
+        seen.add(idx)
+    queue = [(0, n - 1)]
+    while queue:
+        lo, hi = queue.pop(0)
+        mid = (lo + hi) // 2
+        if lo < mid < hi and mid not in seen:
+            out.append(items[mid])
+            seen.add(mid)
+            queue.append((lo, mid))
+            queue.append((mid, hi))
+    for idx, item in enumerate(items):      # whatever the subdivision skipped
+        if idx not in seen:
+            out.append(item)
+    return out
+
+
+def stratified_pick(items, keep, group_of, priority_of=None):
+    """Keep `keep` of `items`, spreading the cut across groups rather than across the
+    list. Round-robin over the groups, so every group keeps one member before any group
+    keeps two: that is what preserves breadth, which proportional sampling would not,
+    since it would cut the rare phyla first - and a rare phylum carrying the gene is
+    exactly the observation a transfer analysis is looking for.
+
+    Within a group, `priority_of` (lower first) decides who is drawn first, and the
+    draw order within each priority is spread over that whole set.
+    """
+    if keep <= 0:
+        return []
+    if keep >= len(items):
+        return list(items)
+
+    groups = {}
+    for item in items:
+        groups.setdefault(group_of(item) or "", []).append(item)
+
+    orders = {}
+    for name, members in groups.items():
+        members = sorted(members)
+        if priority_of is None:
+            orders[name] = spread_order(members)
+        else:
+            order = []
+            for tier in sorted(set(priority_of(m) for m in members)):
+                order.extend(spread_order([m for m in members if priority_of(m) == tier]))
+            orders[name] = order
+
+    names = sorted(groups)
+    cursor = dict.fromkeys(names, 0)
+    picked = []
+    while len(picked) < keep:
+        progressed = False
+        for name in names:
+            if len(picked) >= keep:
+                break
+            if cursor[name] < len(orders[name]):
+                picked.append(orders[name][cursor[name]])
+                cursor[name] += 1
+                progressed = True
+        if not progressed:
+            break
+    return picked
+
+
+def finest(info):
+    """The most specific taxon name a genome row carries, species first. Used as the
+    grouping key where redundancy sits at species level."""
+    for rank in ("species", "genus", "family", "order", "class", "phylum"):
+        value = (info.get(rank) or "").strip()
+        if value and value != "NA":
+            return rank + ":" + value
+    return ""
+
+
 def first_existing(*paths):
     for p in paths:
         if p and os.path.exists(p):
@@ -67,6 +151,11 @@ def main():
     ap.add_argument("--gtdb-selection", required=True)
     ap.add_argument("--max-reference", type=int, default=150)
     ap.add_argument("--max-outgroup", type=int, default=15)
+    ap.add_argument("--max-family-size", type=int, default=0,
+                    help="cap on the whole family; 0 means no cap. The curated anchors "
+                         "and the outgroup are reserved first, and what is left is split "
+                         "between the HELIUS hits and the GTDB homologues, each "
+                         "subsampled across phyla rather than across the file.")
     ap.add_argument("--out", required=True)
     ap.add_argument("--out-metadata", required=True)
     ap.add_argument("--out-outgroup", required=True)
@@ -104,12 +193,79 @@ def main():
 
     # --- 1. HELIUS hits, quality-filtered ----------------------------------------
     n_helius_dropped = 0
+    helius_entries = []
     for name, seq in read_fasta(args.helius):
         bin_name = name.split("|")[0]
         info = bin_info.get(bin_name)
         if info is None or info.get("pass_qc") != "true":
             n_helius_dropped += 1
             continue
+        helius_entries.append((name, seq))
+
+    # --- 2. GTDB homologues, read before either is cut ----------------------------
+    gtdb_entries = [(name, seq) for name, seq in read_fasta(args.gtdb)]
+
+    # --- the cap ------------------------------------------------------------------
+    # Tree inference, not the search, is what a big family costs: IQ-TREE with
+    # ModelFinder and 1000 bootstrap replicates is superlinear in the number of tips,
+    # so an uncapped family of tens of thousands does not finish at all. The budget is
+    # spent on breadth, because a transfer shows up as a sequence sitting among distant
+    # relatives: both sides are subsampled across phyla, never across the file.
+    n_helius_cut = n_gtdb_cut = 0
+    eff_reference = max(args.max_reference, 0)
+    eff_outgroup = max(args.max_outgroup, 0)
+    if args.max_family_size > 0:
+        # The anchors and outgroup are reserved first, but the reservation itself has to
+        # fit: a cap tighter than max_reference + max_outgroup would otherwise be
+        # overshot by the reservation alone. Hold it to half the cap and scale both down
+        # together, so the ratio asked for is kept.
+        reserved = eff_reference + eff_outgroup
+        allowance = max(args.max_family_size // 2, 2)
+        if reserved > allowance:
+            scale = allowance / float(reserved)
+            eff_reference = max(int(eff_reference * scale), 1) if eff_reference else 0
+            eff_outgroup = max(int(eff_outgroup * scale), 1) if eff_outgroup else 0
+            print("note: --max-family-size %d is tighter than --max-reference %d plus "
+                  "--max-outgroup %d; using %d and %d instead"
+                  % (args.max_family_size, args.max_reference, args.max_outgroup,
+                     eff_reference, eff_outgroup), file=sys.stderr)
+            reserved = eff_reference + eff_outgroup
+        budget = max(args.max_family_size - reserved, 2)
+        # Half each, then each side hands back what it cannot use.
+        share = budget // 2
+        keep_helius = min(len(helius_entries), share)
+        keep_gtdb = min(len(gtdb_entries), budget - keep_helius)
+        keep_helius = min(len(helius_entries), budget - keep_gtdb)
+
+        # The two sides are redundant at different depths, so they are grouped at
+        # different depths. The cohort is paired and many participants carry the same
+        # species, so the HELIUS redundancy is many sequences per species: grouping by
+        # species keeps one of each before any species keeps two, which drops
+        # participant duplicates and keeps the species. Grouping it by phylum instead
+        # would throw away species to keep duplicates.
+        if keep_helius < len(helius_entries):
+            n_helius_cut = len(helius_entries) - keep_helius
+            helius_entries = stratified_pick(
+                helius_entries, keep_helius,
+                lambda e: finest(bin_info.get(e[0].split("|")[0], {})))
+        # The backbone holds one genome per taxon at --gtdb_rank, so it is not redundant
+        # at that rank; what is unequal is how many of those taxa each phylum has (r226:
+        # 204 phyla over 2,164 orders). Grouping by phylum is what keeps a one-order
+        # phylum in the tree, and a rare phylum carrying the gene is the observation a
+        # transfer analysis exists to find.
+        if keep_gtdb < len(gtdb_entries):
+            n_gtdb_cut = len(gtdb_entries) - keep_gtdb
+            # The genomes a HELIUS bin was grafted onto are its nearest named relatives,
+            # so within each phylum they are drawn before the rest of the backbone.
+            gtdb_entries = stratified_pick(
+                gtdb_entries, keep_gtdb,
+                lambda e: gtdb_info.get(e[0].split("|")[0], {}).get("phylum", ""),
+                lambda e: 0 if "bin_anchor" in gtdb_info.get(
+                    e[0].split("|")[0], {}).get("source", "") else 1)
+
+    for name, seq in helius_entries:
+        bin_name = name.split("|")[0]
+        info = bin_info.get(bin_name, {})
         label = label_for(name)
         records.append((label, seq))
         metadata.append({
@@ -127,8 +283,7 @@ def main():
             "length": len(seq),
         })
 
-    # --- 2. GTDB homologues --------------------------------------------------------
-    for name, seq in read_fasta(args.gtdb):
+    for name, seq in gtdb_entries:
         accession = name.split("|")[0]
         info = gtdb_info.get(accession, {})
         label = label_for(name)
@@ -154,9 +309,9 @@ def main():
         # Evenly spaced rather than the first N, so the cap does not bias to one clade:
         # the files are grouped by source organism.
         entries = list(read_fasta(positive))
-        if len(entries) > args.max_reference and args.max_reference > 0:
-            step = len(entries) / float(args.max_reference)
-            entries = [entries[int(i * step)] for i in range(args.max_reference)]
+        if len(entries) > eff_reference and eff_reference > 0:
+            step = len(entries) / float(eff_reference)
+            entries = [entries[int(i * step)] for i in range(eff_reference)]
         for name, seq in entries:
             label = label_for("ref_" + name)
             records.append((label, seq))
@@ -188,11 +343,11 @@ def main():
     )
     outgroup_source = os.path.basename(decoy).replace(gene + ".", "") if decoy else ""
     n_outgroup = 0
-    if decoy and args.max_outgroup > 0:
+    if decoy and eff_outgroup > 0:
         entries = list(read_fasta(decoy))
-        if len(entries) > args.max_outgroup:
-            step = len(entries) / float(args.max_outgroup)
-            entries = [entries[int(i * step)] for i in range(args.max_outgroup)]
+        if len(entries) > eff_outgroup:
+            step = len(entries) / float(eff_outgroup)
+            entries = [entries[int(i * step)] for i in range(eff_outgroup)]
         for name, seq in entries:
             label = label_for("outgroup_" + name)
             records.append((label, seq))
@@ -245,6 +400,16 @@ def main():
     if n_helius_dropped:
         print("  %d HELIUS hits dropped: their bin did not pass the quality filter"
               % n_helius_dropped, file=sys.stderr)
+    if n_helius_cut or n_gtdb_cut:
+        kept_phyla = len(set(m.get("phylum", "") for m in metadata
+                             if m["source"] in ("helius", "gtdb") and m.get("phylum")))
+        print("  capped at --max-family-size %d: dropped %d HELIUS and %d GTDB "
+              "sequences, keeping %d phyla"
+              % (args.max_family_size, n_helius_cut, n_gtdb_cut, kept_phyla),
+              file=sys.stderr)
+        print("  the cap is a sample, not a filter: prevalence and gain/loss counts "
+              "describe the genomes left in the family, not every genome searched",
+              file=sys.stderr)
     # The cohort is paired and many participants carry the same species, so a family can
     # hold many near-identical sequences that say nothing new about transfer. Reporting
     # the spread here makes that visible before the tree is read.
